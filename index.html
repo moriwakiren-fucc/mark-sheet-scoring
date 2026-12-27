@@ -814,26 +814,44 @@ function scoreBoxes(fi,scoring){
 }
 function drawScoreBox(c,box){
   var x=box.cx-box.w/2, y=box.cy-box.h/2, r=box.w*0.16;
+  function rrPath(xx,yy,ww,hh,rad){
+    c.beginPath();
+    c.moveTo(xx+rad,yy);
+    c.arcTo(xx+ww,yy,xx+ww,yy+hh,rad);
+    c.arcTo(xx+ww,yy+hh,xx,yy+hh,rad);
+    c.arcTo(xx,yy+hh,xx,yy,rad);
+    c.arcTo(xx,yy,xx+ww,yy,rad);
+    c.closePath();
+  }
   c.save();
-  c.beginPath();
-  c.moveTo(x+r,y);
-  c.arcTo(x+box.w,y,x+box.w,y+box.h,r);
-  c.arcTo(x+box.w,y+box.h,x,y+box.h,r);
-  c.arcTo(x,y+box.h,x,y,r);
-  c.arcTo(x,y,x+box.w,y,r);
-  c.closePath();
+  rrPath(x,y,box.w,box.h,r);
   c.fillStyle='rgba(255,255,255,0.94)'; c.fill();
   c.lineWidth=Math.max(2,box.w*0.035); c.strokeStyle='#dc2626'; c.stroke();
+  if(box.kind==='total'){
+    /* 合計点は2重線で囲む */
+    var inset=box.w*0.055;
+    rrPath(x+inset,y+inset,box.w-inset*2,box.h-inset*2,Math.max(2,r-inset));
+    c.lineWidth=Math.max(1.5,box.w*0.026); c.stroke();
+  }
   c.fillStyle='#dc2626'; c.textAlign='center'; c.textBaseline='middle';
-  var fs=box.h*0.40;
-  c.font='700 '+fs+'px -apple-system,"Hiragino Sans",sans-serif';
-  c.fillText(fmtNum(box.earned),box.cx-box.w*0.20,box.cy-box.h*0.24);
-  c.font='700 '+(fs*0.72)+'px -apple-system,"Hiragino Sans",sans-serif';
-  c.fillText(fmtNum(box.max),box.cx+box.w*0.22,box.cy+box.h*0.27);
+  var fs=box.h*0.44;
+  /* 満点が100など3桁でも、枠（合計は内側の線）からはみ出さないよう文字を縮める */
+  function fitFont(text,size,maxWidth){
+    c.font='700 '+size+'px -apple-system,"Hiragino Sans",sans-serif';
+    var tw=c.measureText(text).width;
+    if(tw>maxWidth){
+      size=size*maxWidth/tw;
+      c.font='700 '+size+'px -apple-system,"Hiragino Sans",sans-serif';
+    }
+  }
+  fitFont(fmtNum(box.earned),fs,box.w*0.48);
+  c.fillText(fmtNum(box.earned),box.cx-box.w*0.19,box.cy-box.h*0.23);
+  fitFont(fmtNum(box.max),fs*0.80,box.w*0.44);
+  c.fillText(fmtNum(box.max),box.cx+box.w*0.20,box.cy+box.h*0.27);
   c.strokeStyle='#dc2626'; c.lineWidth=Math.max(2,box.w*0.028);
   c.beginPath();
-  c.moveTo(box.cx-box.w*0.10,box.cy+box.h*0.16);
-  c.lineTo(box.cx+box.w*0.10,box.cy-box.h*0.16);
+  c.moveTo(box.cx-box.w*0.04,box.cy+box.h*0.22);
+  c.lineTo(box.cx+box.w*0.16,box.cy-box.h*0.10);
   c.stroke();
   c.restore();
 }
