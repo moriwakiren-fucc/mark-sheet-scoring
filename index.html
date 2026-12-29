@@ -107,7 +107,6 @@
       <button id="adjustBtn" type="button">⌖ 位置調整</button>
       <button id="scoreBtn" type="button">T 得点配置</button>
       <button id="swapBtn" type="button">⇄ 第1面と第2面を入替</button>
-      <button id="resetQuadBtn" type="button">↺ PDF基準に戻す</button>
       <span class="spacer"></span>
       <button id="exportPdfBtn" class="primary" type="button">⇪ PDF共有</button>
       <button id="exportJpgBtn" class="primary" type="button">⇪ JPG共有</button>
@@ -666,7 +665,7 @@ if(typeof document!=='undefined')(function(){
 var $=function(id){ return document.getElementById(id); };
 var els={};
 ['tab0','tab1','dot0','dot1','imgsize','load0','load1','fileinput','adjustBtn','scoreBtn',
- 'swapBtn','resetQuadBtn','exportPdfBtn','exportJpgBtn','threshold','thrval','showMaru',
+ 'swapBtn','exportPdfBtn','exportJpgBtn','threshold','thrval','showMaru',
  'showScores','notice','stage','canvas','empty','loupe','loupeCanvas','loupeCap',
  'zoomResetBtn','presetSelect','presetName','presetSaveBtn','presetDeleteBtn','answerText',
  'answerErrors','answerSummary','defaultPoints','visCap','visQ0','visQ1','visTotal',
@@ -1018,7 +1017,6 @@ function updateChrome(){
   var any=!!(faces[0]||faces[1]);
   els.adjustBtn.disabled=!face;
   els.scoreBtn.disabled=!face;
-  els.resetQuadBtn.disabled=!face;
   els.swapBtn.disabled=!any;
   els.exportPdfBtn.disabled=!any;
   els.exportJpgBtn.disabled=!any;
@@ -1375,15 +1373,6 @@ els.scoreBtn.addEventListener('click',function(){
   if(mode==='score')
     showNotice('得点ボックスをドラッグして位置を動かせます。表示／非表示は下の「正解・プリセット・設定」のチェックで切り替えます。',false,true);
   else hideNotice();
-  render();
-});
-els.resetQuadBtn.addEventListener('click',function(){
-  var face=faces[currentFace];
-  if(!face) return;
-  face.quads=templateQuads(face);
-  face.detected=false;
-  recomputeScores(face);
-  showNotice('読み取り枠をPDF基準の位置に戻しました。必要なら「位置調整」で合わせてください。');
   render();
 });
 
