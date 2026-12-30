@@ -80,6 +80,42 @@
   .help code{background:#eef2ff;border-radius:5px;padding:1px 6px;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px}
   .privacy{color:var(--muted);font-size:13px;margin-top:10px;line-height:1.6}
+  .resultpanel{border-top:1px solid #eef0f3;padding:14px 14px 16px}
+  .resultpanel h2{font-size:17px;margin:0 0 10px}
+  .resultpanel h2 .cnt{color:var(--muted);font-size:14px;font-weight:400;margin-left:10px}
+  .totalcap{color:var(--muted);font-size:14px}
+  .totalnum{font-size:40px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+  .totalnum .max{color:var(--muted);font-size:22px;font-weight:500}
+  .totalnum .pct{color:var(--blue);font-size:22px;font-weight:700}
+  .countrow{display:flex;flex-wrap:wrap;gap:8px 34px;font-size:16px;margin:12px 0}
+  .countrow b{font-variant-numeric:tabular-nums}
+  .countrow .ok b{color:var(--green)} .countrow .ng b{color:var(--red)}
+  .countrow .multi b{color:var(--orange)}
+  .qcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;
+    border-top:1px solid #eef0f3;padding-top:14px;margin-top:14px}
+  .qcard{border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;background:#fbfbfc}
+  .qcard .qh{display:flex;justify-content:space-between;align-items:baseline}
+  .qcard .qh b{font-size:16px} .qcard .qh span{color:var(--muted);font-size:14px}
+  .qcard .qn{font-size:26px;font-weight:800;margin:6px 0 8px;font-variant-numeric:tabular-nums}
+  .qcard .qn .max{color:var(--muted);font-size:16px;font-weight:500}
+  .qcard .qn .pct{float:right;color:#374151;font-size:16px;font-weight:500;padding-top:7px}
+  .bar{height:8px;border-radius:99px;background:#e5e7eb;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+  .filters{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .seg{display:inline-flex;background:#e8ebf0;border-radius:11px;padding:3px;gap:2px;flex-wrap:wrap}
+  .seg button{border:none;background:transparent;border-radius:8px;padding:7px 13px;min-height:36px;color:#4b5563;font-size:14.5px}
+  .seg button.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .tablewrap{overflow-x:auto;border:1px solid #e5e7eb;border-radius:12px;margin-top:6px}
+  table.detail{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+  table.detail th,table.detail td{padding:9px 14px;text-align:left;border-top:1px solid #eef0f3;white-space:nowrap}
+  table.detail thead th{border-top:none;background:#f9fafb;color:#4b5563;font-size:13.5px;font-weight:600}
+  table.detail .kana{font-weight:700}
+  table.detail .kana small{color:var(--muted);font-weight:400;margin-left:6px}
+  table.detail .ans{color:var(--blue);font-weight:700;font-variant-numeric:tabular-nums}
+  table.detail .mk{font-weight:700;font-variant-numeric:tabular-nums}
+  table.detail .mk.ok{color:var(--green)} table.detail .mk.ng{color:var(--red)}
+  table.detail .mk.multi{color:var(--orange)} table.detail .mk.none{color:var(--muted);font-weight:400}
+  table.detail .how{color:#4b5563} table.detail .how.special{color:var(--blue);font-weight:600}
   @media (max-width:640px){
     .app{padding:6px}
     button,select{font-size:14px;padding:8px 10px}
@@ -139,6 +175,35 @@
       <span class="note">シート上のバブルをタップすると、その行のマークを手動で切り替え・補正できます（同じバブルをもう一度タップで無回答）。ピンチで拡大・移動できます。</span>
       <button id="zoomResetBtn" type="button">等倍に戻す</button>
     </div>
+
+    <section class="resultpanel" id="resultPanel" hidden>
+      <div class="totalcap">合計得点</div>
+      <div class="totalnum" id="totalNum"></div>
+      <div class="countrow" id="countRow"></div>
+      <button id="csvBtn" type="button">↓ CSV出力</button>
+      <div class="qcards" id="qCards"></div>
+      <h2 style="margin-top:22px">正誤判定明細<span class="cnt" id="detailCount"></span></h2>
+      <div class="filters">
+        <span class="seg" id="detailQSeg">
+          <button type="button" data-q="all" class="on">全問</button>
+          <button type="button" data-q="0">第1問</button>
+          <button type="button" data-q="1">第2問</button>
+          <button type="button" data-q="2">第3問</button>
+          <button type="button" data-q="3">第4問</button>
+        </span>
+        <span class="seg" id="detailKindSeg">
+          <button type="button" data-kind="all" class="on">すべて</button>
+          <button type="button" data-kind="ng">要確認・不正解</button>
+          <button type="button" data-kind="ok">正解のみ</button>
+        </span>
+      </div>
+      <div class="tablewrap">
+        <table class="detail">
+          <thead><tr><th>問題</th><th>解答番号</th><th>方式</th><th>正解</th><th>読取マーク</th></tr></thead>
+          <tbody id="detailBody"></tbody>
+        </table>
+      </div>
+    </section>
 
     <details class="panel" id="answerPanel" open>
       <summary>正解・プリセット・設定</summary>
@@ -669,7 +734,8 @@ var els={};
  'showScores','notice','stage','canvas','empty','loupe','loupeCanvas','loupeCap',
  'zoomResetBtn','presetSelect','presetName','presetSaveBtn','presetDeleteBtn','answerText',
  'answerErrors','answerSummary','defaultPoints','visCap','visQ0','visQ1','visTotal',
- 'visQ0Label','visQ1Label'].forEach(function(id){ els[id]=$(id); });
+ 'visQ0Label','visQ1Label','resultPanel','totalNum','countRow','csvBtn','qCards',
+ 'detailCount','detailBody','detailQSeg','detailKindSeg'].forEach(function(id){ els[id]=$(id); });
 var ctx=els.canvas.getContext('2d');
 
 var settings={
@@ -797,14 +863,16 @@ function scoreBoxes(fi,scoring){
     if(!settings.enabledQ[q]) return;
     var key='q'+q;
     var pos=face.scorePos[key];
-    boxes.push({kind:'q',q:q,key:key,
+    var sc=(pos&&pos.s)?pos.s:1;
+    boxes.push({kind:'q',q:q,key:key,scale:sc,
       cx:pos?pos.x*face.width:centers[qi][0],
-      cy:pos?pos.y*face.height:centers[qi][1]-h*0.48,
-      w:w,h:h,earned:scoring.earned[q],max:scoring.max[q],
+      cy:pos?pos.y*face.height:centers[qi][1]-h*sc*0.48,
+      w:w*sc,h:h*sc,earned:scoring.earned[q],max:scoring.max[q],
       visible:settings.scoreVis[fi].q[qi]});
   });
-  var tkey='total', tpos=face.scorePos[tkey], tw=w*1.18, th=h*1.18;
-  boxes.push({kind:'total',key:tkey,
+  var tkey='total', tpos=face.scorePos[tkey];
+  var tsc=(tpos&&tpos.s)?tpos.s:1, tw=w*1.18*tsc, th=h*1.18*tsc;
+  boxes.push({kind:'total',key:tkey,scale:tsc,
     cx:tpos?tpos.x*face.width:(centers[0][0]+centers[1][0])/2,
     cy:tpos?tpos.y*face.height:(centers[0][1]+centers[1][1])/2-th*0.48,
     w:tw,h:th,earned:scoring.totalEarned,max:scoring.totalMax,
@@ -909,6 +977,7 @@ function render(){
   els.empty.style.display=face?'none':'block';
   els.canvas.style.display=face?'block':'none';
   updateChrome();
+  renderResults();
   if(!face) return;
   var sz=stageSize(), dpr=window.devicePixelRatio||1;
   els.canvas.width=Math.round(sz.w*dpr);
@@ -974,6 +1043,12 @@ function render(){
         ctx.strokeStyle='#2563eb'; ctx.lineWidth=2*px;
         ctx.setLineDash([7*px,5*px]);
         ctx.strokeRect(box.cx-box.w/2-4*px,box.cy-box.h/2-4*px,box.w+8*px,box.h+8*px);
+        ctx.setLineDash([]);
+        // 右下の丸＝大きさ調整ハンドル
+        ctx.beginPath();
+        ctx.arc(box.cx+box.w/2+4*px,box.cy+box.h/2+4*px,11*px,0,Math.PI*2);
+        ctx.fillStyle='#2563eb'; ctx.fill();
+        ctx.lineWidth=3*px; ctx.strokeStyle='#fff'; ctx.stroke();
         ctx.restore();
       }
     });
@@ -1029,6 +1104,123 @@ function updateChrome(){
   els.visTotal.checked=settings.scoreVis[currentFace].total;
 }
 
+/* ---------- 得点サマリー・正誤判定明細 ---------- */
+var detailQ='all', detailKind='all', lastResultSig='';
+var HOW_LABEL={single:'通常',kanto:'完答',junfudo:'順不同','kanto-junfudo':'完答かつ順不同'};
+function detailRows(){
+  var scoring=currentScoring();
+  var marks=effectiveMarks();
+  var how={};
+  parsed.groups.forEach(function(g){
+    g.items.forEach(function(it){ how[it.q+'-'+it.row]=g.type; });
+  });
+  var rows=[];
+  Object.keys(scoring.rowResult).forEach(function(key){
+    var res=scoring.rowResult[key], it=res.item;
+    if(!scoring.effEnabled[it.q]) return;
+    var mk=marks[it.q][it.row];
+    rows.push({q:it.q,row:it.row,kana:it.kana,how:how[key]||'single',
+      answer:it.values.map(function(c){return COL_VALUES[c];}).join('|'),
+      mark:mk.map(function(c){return COL_VALUES[c];}),
+      correct:res.correct});
+  });
+  rows.sort(function(a,b){ return a.q-b.q||a.row-b.row; });
+  return {scoring:scoring,rows:rows};
+}
+function escHtml(t){
+  return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function renderResults(){
+  var data=detailRows();
+  var scoring=data.scoring, rows=data.rows;
+  var show=rows.length>0;
+  els.resultPanel.hidden=!show;
+  if(!show){ lastResultSig=''; return; }
+  var sig=JSON.stringify([scoring.earned,scoring.max,scoring.totalEarned,scoring.totalMax,
+    scoring.effEnabled,detailQ,detailKind,
+    rows.map(function(r){return [r.q,r.row,r.answer,r.mark.join(''),r.correct?1:0,r.how];})]);
+  if(sig===lastResultSig) return;
+  lastResultSig=sig;
+  var pct=scoring.totalMax>0?(scoring.totalEarned/scoring.totalMax*100):0;
+  els.totalNum.innerHTML=escHtml(fmtNum(scoring.totalEarned))+
+    ' <span class="max">/ '+escHtml(fmtNum(scoring.totalMax))+' 点</span>'+
+    ' <span class="pct">('+pct.toFixed(1)+'%)</span>';
+  var nOk=0,nNg=0,nNone=0,nMulti=0;
+  rows.forEach(function(r){
+    if(r.correct) nOk++;
+    else if(r.mark.length===0) nNone++;
+    else nNg++;
+    if(r.mark.length>1) nMulti++;
+  });
+  els.countRow.innerHTML=
+    '<span class="ok">正解 <b>'+nOk+'</b></span>'+
+    '<span class="ng">不正解 <b>'+nNg+'</b></span>'+
+    '<span>未解答 <b>'+nNone+'</b></span>'+
+    '<span class="multi">複数マーク <b>'+nMulti+'</b></span>';
+  var cards='';
+  for(var q=0;q<4;q++){
+    if(!scoring.effEnabled[q]) continue;
+    var qr=rows.filter(function(r){return r.q===q;});
+    var qok=qr.filter(function(r){return r.correct;}).length;
+    var qp=scoring.max[q]>0?Math.round(scoring.earned[q]/scoring.max[q]*100):0;
+    cards+='<div class="qcard"><div class="qh"><b>第'+(q+1)+'問</b><span>'+
+      qok+'/'+qr.length+'問正解</span></div>'+
+      '<div class="qn">'+escHtml(fmtNum(scoring.earned[q]))+
+      ' <span class="max">/ '+escHtml(fmtNum(scoring.max[q]))+' 点</span>'+
+      '<span class="pct">'+qp+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.min(100,Math.max(0,qp))+'%"></i></div></div>';
+  }
+  els.qCards.innerHTML=cards;
+  var shown=rows.filter(function(r){
+    if(detailQ!=='all'&&r.q!==Number(detailQ)) return false;
+    if(detailKind==='ok'&&!r.correct) return false;
+    if(detailKind==='ng'&&r.correct) return false;
+    return true;
+  });
+  els.detailCount.textContent='表示 '+shown.length+'件 / 全'+rows.length+'件';
+  els.detailBody.innerHTML=shown.map(function(r){
+    var mkCls=r.correct?'ok':(r.mark.length===0?'none':(r.mark.length>1?'multi':'ng'));
+    var mkTxt=r.mark.length?r.mark.join('・'):'—';
+    return '<tr><td>第'+(r.q+1)+'問</td>'+
+      '<td class="kana">'+escHtml(r.kana)+'<small>('+(r.q+1)+escHtml(r.kana)+')</small></td>'+
+      '<td class="how'+(r.how==='single'?'':' special')+'">'+HOW_LABEL[r.how]+'</td>'+
+      '<td class="ans">'+escHtml(r.answer)+'</td>'+
+      '<td class="mk '+mkCls+'">'+escHtml(mkTxt)+'</td></tr>';
+  }).join('');
+}
+els.detailQSeg.addEventListener('click',function(e){
+  var b=e.target.closest('button'); if(!b) return;
+  detailQ=b.dataset.q;
+  Array.from(els.detailQSeg.children).forEach(function(x){
+    x.className=x===b?'on':''; });
+  renderResults();
+});
+els.detailKindSeg.addEventListener('click',function(e){
+  var b=e.target.closest('button'); if(!b) return;
+  detailKind=b.dataset.kind;
+  Array.from(els.detailKindSeg.children).forEach(function(x){
+    x.className=x===b?'on':''; });
+  renderResults();
+});
+els.csvBtn.addEventListener('click',function(){
+  var rows=detailRows().rows;
+  var lines=['問題,解答番号,方式,正解,読取マーク,判定'];
+  rows.forEach(function(r){
+    lines.push(['第'+(r.q+1)+'問',(r.q+1)+r.kana,HOW_LABEL[r.how],r.answer,
+      r.mark.length?r.mark.join('・'):'',r.correct?'正解':'不正解'].join(','));
+  });
+  var blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'});
+  var file=new File([blob],'採点結果.csv',{type:'text/csv'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file]}).catch(function(){});
+  }else{
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download='採点結果.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
+  }
+});
+
 /* ---------- ポインタ操作（タップ補正・ドラッグ・ピンチ） ---------- */
 var pointers=new Map();
 var drag=null, pinch=null;
@@ -1054,6 +1246,18 @@ function hitScoreBox(imgP){
   for(var i=boxes.length-1;i>=0;i--){
     var b=boxes[i];
     if(Math.abs(imgP[0]-b.cx)<=b.w/2&&Math.abs(imgP[1]-b.cy)<=b.h/2) return b;
+  }
+  return null;
+}
+function hitScoreHandle(imgP){
+  var face=faces[currentFace];
+  if(!face) return null;
+  var f=fitTransform(), tol=30/(f.scale*view.zoom);
+  var boxes=scoreBoxes(currentFace,currentScoring());
+  for(var i=boxes.length-1;i>=0;i--){
+    var b=boxes[i];
+    var hx=b.cx+b.w/2, hy=b.cy+b.h/2;
+    if(dist(imgP,[hx,hy])<tol) return b;
   }
   return null;
 }
@@ -1128,10 +1332,20 @@ els.stage.addEventListener('pointerdown',function(e){
       updateLoupe(p,faces[currentFace].quads[hd.qi][hd.ci],drag.label);
     }
   }else if(mode==='score'){
-    var box=hitScoreBox(imgP);
-    if(box){
-      drag.type='score'; drag.key=box.key;
-      drag.dx=imgP[0]-box.cx; drag.dy=imgP[1]-box.cy;
+    var hbox=hitScoreHandle(imgP);
+    if(hbox){
+      var fc=faces[currentFace];
+      drag.type='scoreSize'; drag.key=hbox.key;
+      drag.cx=hbox.cx; drag.cy=hbox.cy;
+      drag.startDist=Math.max(1,dist(imgP,[hbox.cx,hbox.cy]));
+      drag.startScale=hbox.scale||1;
+      drag.posX=hbox.cx/fc.width; drag.posY=hbox.cy/fc.height;
+    }else{
+      var box=hitScoreBox(imgP);
+      if(box){
+        drag.type='score'; drag.key=box.key;
+        drag.dx=imgP[0]-box.cx; drag.dy=imgP[1]-box.cy;
+      }
     }
   }
 });
@@ -1169,9 +1383,17 @@ els.stage.addEventListener('pointermove',function(e){
     render();
   }else if(drag.type==='score'&&face){
     var imgP2=screenToImage(p[0],p[1]);
+    var cur=face.scorePos[drag.key]||{};
     face.scorePos[drag.key]={
       x:Math.min(1,Math.max(0,(imgP2[0]-drag.dx)/face.width)),
-      y:Math.min(1,Math.max(0,(imgP2[1]-drag.dy)/face.height))};
+      y:Math.min(1,Math.max(0,(imgP2[1]-drag.dy)/face.height)),
+      s:cur.s||1};
+    render();
+  }else if(drag.type==='scoreSize'&&face){
+    var imgP3=screenToImage(p[0],p[1]);
+    var ratio=dist(imgP3,[drag.cx,drag.cy])/drag.startDist;
+    var ns=Math.min(3,Math.max(0.4,drag.startScale*ratio));
+    face.scorePos[drag.key]={x:drag.posX,y:drag.posY,s:ns};
     render();
   }else if(drag.moved&&view.zoom>1){
     view.panX+=p[0]-drag.last[0];
@@ -1371,7 +1593,7 @@ els.scoreBtn.addEventListener('click',function(){
     settings.showScores=true; els.showScores.checked=true; saveSettings();
   }
   if(mode==='score')
-    showNotice('得点ボックスをドラッグして位置を動かせます。表示／非表示は下の「正解・プリセット・設定」のチェックで切り替えます。',false,true);
+    showNotice('得点ボックスをドラッグで位置、右下の青い丸をドラッグで大きさを変えられます。表示／非表示は下の「正解・プリセット・設定」のチェックで切り替えます。',false,true);
   else hideNotice();
   render();
 });
