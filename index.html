@@ -116,6 +116,9 @@
   table.detail .mk.ok{color:var(--green)} table.detail .mk.ng{color:var(--red)}
   table.detail .mk.multi{color:var(--orange)} table.detail .mk.none{color:var(--muted);font-weight:400}
   table.detail .how{color:#4b5563} table.detail .how.special{color:var(--blue);font-weight:600}
+  table.detail .pts{font-variant-numeric:tabular-nums;color:#374151}
+  table.detail .ox{font-weight:700;font-size:17px}
+  table.detail .ox.ok{color:var(--green)} table.detail .ox.ng{color:var(--red)}
   @media (max-width:640px){
     .app{padding:6px}
     button,select{font-size:14px;padding:8px 10px}
@@ -200,7 +203,7 @@
       </div>
       <div class="tablewrap">
         <table class="detail">
-          <thead><tr><th>問題</th><th>解答番号</th><th>方式</th><th>正解</th><th>読取マーク</th></tr></thead>
+          <thead><tr><th>問題</th><th>解答番号</th><th>方式</th><th>正解</th><th>読取マーク</th><th>配点</th><th>正誤</th></tr></thead>
           <tbody id="detailBody"></tbody>
         </table>
       </div>
@@ -1155,14 +1158,20 @@ function detailRows(){
   var marks=effectiveMarks();
   var how={};
   parsed.groups.forEach(function(g){
-    g.items.forEach(function(it){ how[it.q+'-'+it.row]=g.type; });
+    g.items.forEach(function(it){
+      // 配点：通常・順不同はその行の点数、完答系はまとまり全体の点数（*付き）
+      var pts=(g.type==='kanto'||g.type==='kanto-junfudo')
+        ? fmtNum(g.totalPoints)+'*' : fmtNum(it.points);
+      how[it.q+'-'+it.row]={type:g.type,pts:pts};
+    });
   });
   var rows=[];
   Object.keys(scoring.rowResult).forEach(function(key){
     var res=scoring.rowResult[key], it=res.item;
     if(!scoring.effEnabled[it.q]) return;
     var mk=marks[it.q][it.row];
-    rows.push({q:it.q,row:it.row,kana:it.kana,how:how[key]||'single',
+    var hw=how[key]||{type:'single',pts:fmtNum(it.points)};
+    rows.push({q:it.q,row:it.row,kana:it.kana,how:hw.type,pts:hw.pts,
       answer:it.values.map(function(c){return COL_VALUES[c];}).join('|'),
       mark:mk.map(function(c){return COL_VALUES[c];}),
       correct:res.correct});
@@ -1181,7 +1190,7 @@ function renderResults(){
   if(!show){ lastResultSig=''; return; }
   var sig=JSON.stringify([scoring.earned,scoring.max,scoring.totalEarned,scoring.totalMax,
     scoring.effEnabled,detailQ,detailKind,
-    rows.map(function(r){return [r.q,r.row,r.answer,r.mark.join(''),r.correct?1:0,r.how];})]);
+    rows.map(function(r){return [r.q,r.row,r.answer,r.mark.join(''),r.correct?1:0,r.how,r.pts];})]);
   if(sig===lastResultSig) return;
   lastResultSig=sig;
   var pct=scoring.totalMax>0?(scoring.totalEarned/scoring.totalMax*100):0;
@@ -1228,7 +1237,9 @@ function renderResults(){
       '<td class="kana">'+escHtml(r.kana)+'<small>('+(r.q+1)+escHtml(r.kana)+')</small></td>'+
       '<td class="how'+(r.how==='single'?'':' special')+'">'+HOW_LABEL[r.how]+'</td>'+
       '<td class="ans">'+escHtml(r.answer)+'</td>'+
-      '<td class="mk '+mkCls+'">'+escHtml(mkTxt)+'</td></tr>';
+      '<td class="mk '+mkCls+'">'+escHtml(mkTxt)+'</td>'+
+      '<td class="pts">'+escHtml(r.pts)+'</td>'+
+      '<td class="ox '+(r.correct?'ok':'ng')+'">'+(r.correct?'○':'×')+'</td></tr>';
   }).join('');
 }
 els.detailQSeg.addEventListener('click',function(e){
@@ -1247,10 +1258,10 @@ els.detailKindSeg.addEventListener('click',function(e){
 });
 els.csvBtn.addEventListener('click',function(){
   var rows=detailRows().rows;
-  var lines=['問題,解答番号,方式,正解,読取マーク,判定'];
+  var lines=['問題,解答番号,方式,正解,読取マーク,配点,判定'];
   rows.forEach(function(r){
     lines.push(['第'+(r.q+1)+'問',(r.q+1)+r.kana,HOW_LABEL[r.how],r.answer,
-      r.mark.length?r.mark.join('・'):'',r.correct?'正解':'不正解'].join(','));
+      r.mark.length?r.mark.join('・'):'',r.pts,r.correct?'正解':'不正解'].join(','));
   });
   var blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'});
   var file=new File([blob],'採点結果.csv',{type:'text/csv'});
