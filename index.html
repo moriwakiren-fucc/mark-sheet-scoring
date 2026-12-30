@@ -141,6 +141,7 @@
     </div>
     <div class="row">
       <button id="adjustBtn" type="button">⌖ 位置調整</button>
+      <button id="rangeBtn" type="button" hidden>採点範囲のみ</button>
       <button id="scoreBtn" type="button">T 得点配置</button>
       <button id="swapBtn" type="button">⇄ 第1面と第2面を入替</button>
       <span class="spacer"></span>
@@ -451,16 +452,20 @@ function detectGridQuads(gray, w, h){
   }
   return {ok:true, dark:dark, quads:quads};
 }
-function bubbleScores(dark, w, h, gridQuad){ // gridQuad: 解析座標 -> [30][16] スコア
+function bubbleScores(dark, w, h, gridQuad, r0, r1){ // gridQuad: 解析座標 -> [30][16] スコア
+  // r0〜r1 は gridQuad が表す行範囲（省略時はア〜ホ全体）。範囲外の行は0。
+  if(r0===undefined){ r0=0; r1=GRID_ROWS-1; }
+  var rows=r1-r0+1;
   var H=homographyFromQuad(gridQuad);
   var cellW=dist(gridQuad[0],gridQuad[1])/GRID_COLS;
-  var cellH=dist(gridQuad[0],gridQuad[3])/GRID_ROWS;
+  var cellH=dist(gridQuad[0],gridQuad[3])/rows;
   var rx=0.36*cellW, ry=0.36*cellH;
   var out=[];
   for(var r=0;r<GRID_ROWS;r++){
     var row=[];
     for(var c=0;c<GRID_COLS;c++){
-      var p=H((c+0.5)/GRID_COLS,(r+0.5)/GRID_ROWS);
+      if(r<r0||r>r1){ row.push(0); continue; }
+      var p=H((c+0.5)/GRID_COLS,(r-r0+0.5)/rows);
       var x0=Math.max(0,Math.floor(p[0]-rx)), x1=Math.min(w-1,Math.ceil(p[0]+rx));
       var y0=Math.max(0,Math.floor(p[1]-ry)), y1=Math.min(h-1,Math.ceil(p[1]+ry));
       var hit=0, total=0;
@@ -730,7 +735,7 @@ if(typeof document!=='undefined')(function(){
 var $=function(id){ return document.getElementById(id); };
 var els={};
 ['tab0','tab1','dot0','dot1','imgsize','load0','load1','fileinput','adjustBtn','scoreBtn',
- 'swapBtn','exportPdfBtn','exportJpgBtn','threshold','thrval','showMaru',
+ 'swapBtn','rangeBtn','exportPdfBtn','exportJpgBtn','threshold','thrval','showMaru',
  'showScores','notice','stage','canvas','empty','loupe','loupeCanvas','loupeCap',
  'zoomResetBtn','presetSelect','presetName','presetSaveBtn','presetDeleteBtn','answerText',
  'answerErrors','answerSummary','defaultPoints','visCap','visQ0','visQ1','visTotal',
@@ -805,10 +810,44 @@ function templateQuads(face){
 function recomputeScores(face){
   if(!face||!face.analysis) return;
   var s=face.analysis.w/face.width;
-  face.scores=face.quads.map(function(q){
+  face.scores=face.quads.map(function(q,qi){
     var qa=q.map(function(p){ return [p[0]*s,p[1]*s]; });
-    return bubbleScores(face.analysis.dark,face.analysis.w,face.analysis.h,qa);
+    var rg=face.rowRanges[qi];
+    return bubbleScores(face.analysis.dark,face.analysis.w,face.analysis.h,qa,rg[0],rg[1]);
   });
+}
+/* ---------- 採点範囲のみ（位置調整） ---------- */
+function answerRowRange(q){ // 正解が書かれている行の範囲。無ければ null
+  var rows=[];
+  parsed.groups.forEach(function(g){
+    g.items.forEach(function(it){ if(it.q===q) rows.push(it.row); });
+  });
+  if(!rows.length) return null;
+  return [Math.min.apply(null,rows),Math.max.apply(null,rows)];
+}
+function setRowRanges(face,fi,newRanges){
+  // quad の上下を、現在の行範囲から新しい行範囲へ合わせて伸縮する
+  face.quads=face.quads.map(function(quad,qi){
+    var old=face.rowRanges[qi], nw=newRanges[qi];
+    var oldCount=old[1]-old[0]+1;
+    var vTop=(nw[0]-old[0])/oldCount, vBot=(nw[1]-old[0]+1)/oldCount;
+    return [bilinearPoint(quad,0,vTop),bilinearPoint(quad,1,vTop),
+            bilinearPoint(quad,1,vBot),bilinearPoint(quad,0,vBot)];
+  });
+  face.rowRanges=newRanges;
+  recomputeScores(face);
+}
+function rangeLabel(face,qi){
+  var rg=face.rowRanges[qi];
+  return ROW_KANA[rg[0]]+'〜'+ROW_KANA[rg[1]];
+}
+function rowV(face,qi,r){ // 行 r の中心の v 座標
+  var rg=face.rowRanges[qi];
+  return (r-rg[0]+0.5)/(rg[1]-rg[0]+1);
+}
+function cellHeight(face,qi){
+  var quad=face.quads[qi], rg=face.rowRanges[qi];
+  return dist(quad[0],quad[3])/(rg[1]-rg[0]+1);
 }
 function effectiveMarks(){
   var marks=[];
@@ -927,11 +966,11 @@ function drawMaruBatsu(c,face,fi,scoring){
   qs.forEach(function(q,qi){
     if(!settings.enabledQ[q]) return;
     var quad=face.quads[qi], H=homographyFromQuad(quad);
-    var cellH=dist(quad[0],quad[3])/GRID_ROWS;
+    var cellH=cellHeight(face,qi);
     for(var r=0;r<GRID_ROWS;r++){
       var res=scoring.rowResult[q+'-'+r];
       if(!res) continue;
-      var p=H(-0.053,(r+0.5)/GRID_ROWS);
+      var p=H(-0.053,rowV(face,qi,r));
       var rad=cellH*0.42;
       c.save();
       c.strokeStyle='#dc2626'; c.lineWidth=Math.max(1.5,cellH*0.10);
@@ -998,13 +1037,13 @@ function render(){
     if(!settings.enabledQ[q]) return;
     var quad=face.quads[qi], H=homographyFromQuad(quad);
     var cellW=dist(quad[0],quad[1])/GRID_COLS;
-    var cellH=dist(quad[0],quad[3])/GRID_ROWS;
+    var cellH=cellHeight(face,qi);
     for(var r=0;r<GRID_ROWS;r++){
       var res=scoring.rowResult[q+'-'+r];
       if(!res) continue;
       var mk=marks[q][r];
       function ring(col,color,dashed,width){
-        var p=H((col+0.5)/GRID_COLS,(r+0.5)/GRID_ROWS);
+        var p=H((col+0.5)/GRID_COLS,rowV(face,qi,r));
         ctx.save();
         ctx.strokeStyle=color; ctx.lineWidth=width;
         if(dashed) ctx.setLineDash([cellW*0.16,cellW*0.12]);
@@ -1026,7 +1065,7 @@ function render(){
       }
       var mkey=q+'-'+r;
       if(Object.prototype.hasOwnProperty.call(face.manual,mkey)&&face.manual[mkey]>=0){
-        var p2=H((face.manual[mkey]+0.5)/GRID_COLS,(r+0.5)/GRID_ROWS);
+        var p2=H((face.manual[mkey]+0.5)/GRID_COLS,rowV(face,qi,r));
         ctx.save(); ctx.fillStyle='#2563eb';
         ctx.beginPath();
         ctx.arc(p2[0]+cellW*0.42,p2[1]-cellH*0.42,Math.max(2.5*px,cellH*0.10),0,Math.PI*2);
@@ -1054,24 +1093,25 @@ function render(){
     });
   }
   if(mode==='adjust'){
+    var adjColor=face.rangeOnly?'#059669':'#2563eb';
     face.quads.forEach(function(quad,qi){
       ctx.save();
-      ctx.strokeStyle='#2563eb'; ctx.lineWidth=2.2*px;
+      ctx.strokeStyle=adjColor; ctx.lineWidth=2.2*px;
       ctx.beginPath();
       quad.forEach(function(p,i){ if(i===0)ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]); });
       ctx.closePath(); ctx.stroke();
       // ラベル
-      var label='第'+(qs[qi]+1)+'問';
+      var label='第'+(qs[qi]+1)+'問'+(face.rangeOnly?' '+rangeLabel(face,qi):'');
       ctx.font='700 '+(15*px)+'px -apple-system,"Hiragino Sans",sans-serif';
       var tw=ctx.measureText(label).width;
-      ctx.fillStyle='#2563eb';
+      ctx.fillStyle=adjColor;
       ctx.fillRect(quad[0][0],quad[0][1]-24*px,tw+14*px,22*px);
       ctx.fillStyle='#fff'; ctx.textBaseline='middle';
       ctx.fillText(label,quad[0][0]+7*px,quad[0][1]-12*px);
       quad.forEach(function(p){
         ctx.beginPath();
         ctx.arc(p[0],p[1],13*px,0,Math.PI*2);
-        ctx.fillStyle='#2563eb'; ctx.fill();
+        ctx.fillStyle=adjColor; ctx.fill();
         ctx.lineWidth=3*px; ctx.strokeStyle='#fff'; ctx.stroke();
       });
       ctx.restore();
@@ -1091,6 +1131,9 @@ function updateChrome(){
   els.scoreBtn.textContent=mode==='score'?'T 得点配置を完了':'T 得点配置';
   var any=!!(faces[0]||faces[1]);
   els.adjustBtn.disabled=!face;
+  els.rangeBtn.hidden=mode!=='adjust';
+  els.rangeBtn.disabled=!face;
+  els.rangeBtn.className=(face&&face.rangeOnly)?'active':'';
   els.scoreBtn.disabled=!face;
   els.swapBtn.disabled=!any;
   els.exportPdfBtn.disabled=!any;
@@ -1268,10 +1311,11 @@ function hitBubble(imgP){
   qs.forEach(function(q,qi){
     var quad=face.quads[qi], H=homographyFromQuad(quad);
     var cellW=dist(quad[0],quad[1])/GRID_COLS;
-    var cellH=dist(quad[0],quad[3])/GRID_ROWS;
-    for(var r=0;r<GRID_ROWS;r++){
+    var cellH=cellHeight(face,qi);
+    var rg=face.rowRanges[qi];
+    for(var r=rg[0];r<=rg[1];r++){
       for(var c=0;c<GRID_COLS;c++){
-        var p=H((c+0.5)/GRID_COLS,(r+0.5)/GRID_ROWS);
+        var p=H((c+0.5)/GRID_COLS,rowV(face,qi,r));
         var dx=(imgP[0]-p[0])/(cellW*0.62), dy=(imgP[1]-p[1])/(cellH*0.72);
         var s=dx*dx+dy*dy;
         if(s<1&&s<bestScore){ bestScore=s; best={q:q,row:r,col:c}; }
@@ -1450,7 +1494,7 @@ function baseName(name){
 function makeFace(canvas,name){
   var face={canvas:canvas,width:canvas.width,height:canvas.height,
     baseName:baseName(name),manual:{},scorePos:{},quads:null,scores:null,
-    analysis:null,detected:false};
+    analysis:null,detected:false,rangeOnly:false,rowRanges:[[0,GRID_ROWS-1],[0,GRID_ROWS-1]]};
   analyzeFace(face);
   return face;
 }
@@ -1576,6 +1620,14 @@ els.tab0.addEventListener('click',function(){ currentFace=0; view={zoom:1,panX:0
 els.tab1.addEventListener('click',function(){ currentFace=1; view={zoom:1,panX:0,panY:0}; hideNotice(); render(); });
 els.swapBtn.addEventListener('click',function(){
   var t=faces[0]; faces[0]=faces[1]; faces[1]=t;
+  faces.forEach(function(face,fi){
+    if(face&&face.rangeOnly){
+      var qs=faceQuestions(fi);
+      setRowRanges(face,fi,qs.map(function(q){
+        return answerRowRange(q)||[0,GRID_ROWS-1];
+      }));
+    }
+  });
   view={zoom:1,panX:0,panY:0};
   showNotice('第1面と第2面を入れ替えました。');
   render();
@@ -1585,6 +1637,30 @@ els.adjustBtn.addEventListener('click',function(){
   if(mode==='adjust')
     showNotice('四隅の青いハンドルをドラッグして台形・斜め補正ができます。ドラッグ中は角が拡大表示されます。',false,true);
   else hideNotice();
+  render();
+});
+els.rangeBtn.addEventListener('click',function(){
+  var face=faces[currentFace];
+  if(!face) return;
+  var qs=faceQuestions(currentFace);
+  if(face.rangeOnly){
+    face.rangeOnly=false;
+    setRowRanges(face,currentFace,[[0,GRID_ROWS-1],[0,GRID_ROWS-1]]);
+    showNotice('採点範囲のみを解除しました（ア〜ホ全体）。',false,true);
+  }else{
+    var ranges=qs.map(function(q){ return answerRowRange(q); });
+    if(!ranges[0]&&!ranges[1]){
+      showNotice('正解が入力されていないので、採点範囲を決められません。先に正解を選んでください。',true,true);
+      return;
+    }
+    face.rangeOnly=true;
+    setRowRanges(face,currentFace,ranges.map(function(rg){
+      return rg||[0,GRID_ROWS-1];
+    }));
+    showNotice('採点範囲のみにしました（'+qs.map(function(q,qi){
+      return '第'+(q+1)+'問 '+rangeLabel(face,qi);
+    }).join('、')+'）。緑の四隅をその範囲に合わせてください。',false,true);
+  }
   render();
 });
 els.scoreBtn.addEventListener('click',function(){
@@ -1615,6 +1691,14 @@ function refreshAnswer(){
       return '第'+(q+1)+'問 <b>'+fmtNum(max[q])+'</b>点';
     }).join('／')+'／合計 <b>'+fmtNum(total)+'</b>点';
   }
+  faces.forEach(function(face,fi){
+    if(face&&face.rangeOnly){
+      var qs=faceQuestions(fi);
+      setRowRanges(face,fi,qs.map(function(q){
+        return answerRowRange(q)||[0,GRID_ROWS-1];
+      }));
+    }
+  });
   saveSettings();
   render();
 }
