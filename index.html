@@ -119,6 +119,15 @@
   table.detail .pts{font-variant-numeric:tabular-nums;color:#374151}
   table.detail .ox{font-weight:700;font-size:17px}
   table.detail .ox.ok{color:var(--green)} table.detail .ox.ng{color:var(--red)}
+  table.detail tr.starred td{background:#dbeafe}
+  table.detail td.star{padding:2px 4px 2px 10px}
+  button.starbtn{border:none;background:transparent;font-size:22px;line-height:1;
+    padding:6px 8px;min-height:36px;color:#9ca3af}
+  button.starbtn.on{color:#111827}
+  .starnote{color:var(--muted);font-size:13.5px;margin-top:8px;line-height:1.6}
+  .analysisbox{margin-top:16px;border-top:1px solid #eef0f3;padding-top:14px}
+  .analysisbox textarea{min-height:84px}
+  .analysisrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
   @media (max-width:640px){
     .app{padding:6px}
     button,select{font-size:14px;padding:8px 10px}
@@ -203,9 +212,20 @@
       </div>
       <div class="tablewrap">
         <table class="detail">
-          <thead><tr><th>問題</th><th>解答番号</th><th>方式</th><th>正解</th><th>読取マーク</th><th>配点</th><th>正誤</th></tr></thead>
+          <thead><tr><th aria-label="★"></th><th>問題</th><th>解答番号</th><th>方式</th><th>正解</th><th>読取マーク</th><th>配点</th><th>正誤</th></tr></thead>
           <tbody id="detailBody"></tbody>
         </table>
+      </div>
+      <div class="starnote">★＝目標点や志望校等を勘案した結果、現時点で正解しててほしかった問題（間違えた問題の☆を押すと★になります）</div>
+      <div class="analysisbox">
+        <textarea id="analysisComment" placeholder="分析シートに入れるコメント（改行できます）"></textarea>
+        <div class="analysisrow">
+          <button id="analysisBtn" class="primary" type="button">分析シート出力</button>
+          <span id="analysisChoices" hidden>
+            <button id="analysisPdfBtn" type="button">PDF</button>
+            <button id="analysisJpgBtn" type="button">画像（JPEG）</button>
+          </span>
+        </div>
       </div>
     </section>
 
@@ -743,7 +763,8 @@ var els={};
  'zoomResetBtn','presetSelect','presetName','presetSaveBtn','presetDeleteBtn','answerText',
  'answerErrors','answerSummary','defaultPoints','visCap','visQ0','visQ1','visTotal',
  'visQ0Label','visQ1Label','resultPanel','totalNum','countRow','csvBtn','qCards',
- 'detailCount','detailBody','detailQSeg','detailKindSeg'].forEach(function(id){ els[id]=$(id); });
+ 'detailCount','detailBody','detailQSeg','detailKindSeg','analysisComment',
+ 'analysisBtn','analysisChoices','analysisPdfBtn','analysisJpgBtn'].forEach(function(id){ els[id]=$(id); });
 var ctx=els.canvas.getContext('2d');
 
 var settings={
@@ -1152,17 +1173,21 @@ function updateChrome(){
 
 /* ---------- 得点サマリー・正誤判定明細 ---------- */
 var detailQ='all', detailKind='all', lastResultSig='';
+var starSet={}; // "q-row" -> true（その場限り）
 var HOW_LABEL={single:'通常',kanto:'完答',junfudo:'順不同','kanto-junfudo':'完答かつ順不同'};
 function detailRows(){
   var scoring=currentScoring();
   var marks=effectiveMarks();
   var how={};
-  parsed.groups.forEach(function(g){
+  parsed.groups.forEach(function(g,gi){
     g.items.forEach(function(it){
       // 配点：通常・順不同はその行の点数、完答系はまとまり全体の点数（*付き）
       var pts=(g.type==='kanto'||g.type==='kanto-junfudo')
         ? fmtNum(g.totalPoints)+'*' : fmtNum(it.points);
-      how[it.q+'-'+it.row]={type:g.type,pts:pts};
+      var sheetPts=(g.type==='kanto') ? '完答 '+fmtNum(g.totalPoints)
+        : (g.type==='kanto-junfudo') ? '完答・順不同 '+fmtNum(g.totalPoints)
+        : fmtNum(it.points);
+      how[it.q+'-'+it.row]={type:g.type,pts:pts,sheetPts:sheetPts,gid:gi};
     });
   });
   var rows=[];
@@ -1170,8 +1195,14 @@ function detailRows(){
     var res=scoring.rowResult[key], it=res.item;
     if(!scoring.effEnabled[it.q]) return;
     var mk=marks[it.q][it.row];
-    var hw=how[key]||{type:'single',pts:fmtNum(it.points)};
+    var hw=how[key]||{type:'single',pts:fmtNum(it.points),sheetPts:fmtNum(it.points),gid:-1};
+    var answerTxt=it.values.map(function(c){return COL_VALUES[c];}).join('|');
+    // 順不同で○の行は、正解の表示を解答に合わせて入れ替える
+    var answerDisp=((hw.type==='junfudo'||hw.type==='kanto-junfudo')&&res.correct&&mk.length===1)
+      ? COL_VALUES[mk[0]] : answerTxt;
     rows.push({q:it.q,row:it.row,kana:it.kana,how:hw.type,pts:hw.pts,
+      sheetPts:hw.sheetPts,gid:hw.gid,answerDisp:answerDisp,
+      star:!!starSet[key],
       answer:it.values.map(function(c){return COL_VALUES[c];}).join('|'),
       mark:mk.map(function(c){return COL_VALUES[c];}),
       correct:res.correct});
@@ -1190,7 +1221,7 @@ function renderResults(){
   if(!show){ lastResultSig=''; return; }
   var sig=JSON.stringify([scoring.earned,scoring.max,scoring.totalEarned,scoring.totalMax,
     scoring.effEnabled,detailQ,detailKind,
-    rows.map(function(r){return [r.q,r.row,r.answer,r.mark.join(''),r.correct?1:0,r.how,r.pts];})]);
+    rows.map(function(r){return [r.q,r.row,r.answerDisp,r.mark.join(''),r.correct?1:0,r.how,r.pts,r.star?1:0];})]);
   if(sig===lastResultSig) return;
   lastResultSig=sig;
   var pct=scoring.totalMax>0?(scoring.totalEarned/scoring.totalMax*100):0;
@@ -1233,15 +1264,25 @@ function renderResults(){
   els.detailBody.innerHTML=shown.map(function(r){
     var mkCls=r.correct?'ok':(r.mark.length===0?'none':(r.mark.length>1?'multi':'ng'));
     var mkTxt=r.mark.length?r.mark.join('・'):'—';
-    return '<tr><td>第'+(r.q+1)+'問</td>'+
+    var starCell=r.correct?'<td class="star"></td>'
+      :'<td class="star"><button type="button" class="starbtn'+(r.star?' on':'')+
+        '" data-key="'+r.q+'-'+r.row+'" aria-label="★">'+(r.star?'★':'☆')+'</button></td>';
+    return '<tr'+(r.star&&!r.correct?' class="starred"':'')+'>'+starCell+
+      '<td>第'+(r.q+1)+'問</td>'+
       '<td class="kana">'+escHtml(r.kana)+'<small>('+(r.q+1)+escHtml(r.kana)+')</small></td>'+
       '<td class="how'+(r.how==='single'?'':' special')+'">'+HOW_LABEL[r.how]+'</td>'+
-      '<td class="ans">'+escHtml(r.answer)+'</td>'+
+      '<td class="ans">'+escHtml(r.answerDisp)+'</td>'+
       '<td class="mk '+mkCls+'">'+escHtml(mkTxt)+'</td>'+
       '<td class="pts">'+escHtml(r.pts)+'</td>'+
       '<td class="ox '+(r.correct?'ok':'ng')+'">'+(r.correct?'○':'×')+'</td></tr>';
   }).join('');
 }
+els.detailBody.addEventListener('click',function(e){
+  var b=e.target.closest('button.starbtn'); if(!b) return;
+  var key=b.dataset.key;
+  if(starSet[key]) delete starSet[key]; else starSet[key]=true;
+  renderResults();
+});
 els.detailQSeg.addEventListener('click',function(e){
   var b=e.target.closest('button'); if(!b) return;
   detailQ=b.dataset.q;
@@ -1273,6 +1314,182 @@ els.csvBtn.addEventListener('click',function(){
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
   }
+});
+
+/* ---------- 分析シート出力 ---------- */
+els.analysisBtn.addEventListener('click',function(){
+  els.analysisChoices.hidden=!els.analysisChoices.hidden;
+});
+function wrapTextLines(c,text,maxW){
+  var lines=[];
+  String(text||'').split('\n').forEach(function(para){
+    if(!para){ lines.push(''); return; }
+    var line='';
+    for(var i=0;i<para.length;i++){
+      var ch=para[i];
+      if(line&&c.measureText(line+ch).width>maxW){ lines.push(line); line=ch; }
+      else line+=ch;
+    }
+    lines.push(line);
+  });
+  while(lines.length&&lines[lines.length-1]==='') lines.pop();
+  return lines;
+}
+function drawAnalysisSheet(){
+  var data=detailRows(), scoring=data.scoring, rows=data.rows;
+  var W=1240, M=85, TW=W-M*2;
+  var cols=[70,110,170,130,210,190,190]; // ★ 大問 解答記号 正誤 配点 解答 正解
+  var colX=[], acc=M;
+  cols.forEach(function(w){ colX.push(acc); acc+=w; });
+  var rowH=54, headH=58;
+  var comment=els.analysisComment.value.trim();
+  // 高さ計算用に仮キャンバスでコメント行数を測る
+  var meas=document.createElement('canvas').getContext('2d');
+  meas.font='30px -apple-system,"Hiragino Sans",sans-serif';
+  var commentLines=comment?wrapTextLines(meas,comment,TW-48):[];
+  var summaryH=210, commentH=comment?(70+commentLines.length*44+36):0;
+  var H=M+70+summaryH+headH+rows.length*rowH+44+commentH+64+M;
+  var c=document.createElement('canvas'); c.width=W; c.height=H;
+  var x=c.getContext('2d');
+  var breaks=[]; // PDF改ページ候補（行の切れ目）
+  x.fillStyle='#fff'; x.fillRect(0,0,W,H);
+  x.fillStyle='#111827'; x.textBaseline='middle';
+  var y=M;
+  x.textAlign='center';
+  x.font='700 46px -apple-system,"Hiragino Sans",sans-serif';
+  x.fillText('分析シート',W/2,y+30); y+=70;
+  // 得点サマリー
+  x.textAlign='left';
+  var pct=scoring.totalMax>0?(scoring.totalEarned/scoring.totalMax*100):0;
+  x.font='700 44px -apple-system,"Hiragino Sans",sans-serif';
+  x.fillText('合計得点 '+fmtNum(scoring.totalEarned)+' / '+fmtNum(scoring.totalMax)+
+    ' 点（'+pct.toFixed(1)+'%）',M,y+34);
+  x.font='30px -apple-system,"Hiragino Sans",sans-serif';
+  var qline=[];
+  for(var q=0;q<4;q++) if(scoring.effEnabled[q])
+    qline.push('第'+(q+1)+'問 '+fmtNum(scoring.earned[q])+'/'+fmtNum(scoring.max[q]));
+  x.fillText(qline.join('　　'),M,y+96);
+  var nStar=rows.filter(function(r){return r.star&&!r.correct;}).length;
+  x.fillStyle='#374151'; x.font='27px -apple-system,"Hiragino Sans",sans-serif';
+  x.fillText('★＝現時点で正解しててほしかった問題（'+nStar+'問）',M,y+150);
+  x.fillStyle='#111827';
+  y+=summaryH;
+  breaks.push(y);
+  // 表ヘッダー
+  var heads=['','大問','解答記号','正誤','配点','解答','正解'];
+  x.strokeStyle='#374151'; x.lineWidth=2;
+  x.beginPath(); x.moveTo(M,y); x.lineTo(M+TW,y); x.stroke();
+  x.font='700 30px -apple-system,"Hiragino Sans",sans-serif';
+  x.textAlign='center';
+  heads.forEach(function(h,i){ x.fillText(h,colX[i]+cols[i]/2,y+headH/2); });
+  y+=headH;
+  x.beginPath(); x.moveTo(M,y); x.lineTo(M+TW,y); x.stroke();
+  breaks.push(y);
+  // 完答グループの連続範囲（配点の縦結合・行間の線なし）
+  function isKanto(r){ return r.how==='kanto'||r.how==='kanto-junfudo'; }
+  var runs=[];
+  rows.forEach(function(r,i){
+    var last=runs[runs.length-1];
+    if(last&&isKanto(r)&&r.gid===last.gid&&i===last.end+1){ last.end=i; }
+    else runs.push({gid:r.gid,start:i,end:i,kanto:isKanto(r)});
+  });
+  x.font='32px -apple-system,"Hiragino Sans",sans-serif';
+  rows.forEach(function(r,i){
+    var cy=y+rowH/2;
+    if(r.star&&!r.correct){
+      x.fillStyle='#dbeafe'; x.fillRect(M,y,TW,rowH);
+      x.fillStyle='#111827';
+      x.font='36px -apple-system,"Hiragino Sans",sans-serif';
+      x.fillText('★',colX[0]+cols[0]/2,cy);
+      x.font='32px -apple-system,"Hiragino Sans",sans-serif';
+    }
+    x.fillStyle='#111827';
+    x.fillText(String(r.q+1),colX[1]+cols[1]/2,cy);
+    x.fillText(r.kana,colX[2]+cols[2]/2,cy);
+    x.fillStyle=r.correct?'#059669':'#dc2626';
+    x.font='700 34px -apple-system,"Hiragino Sans",sans-serif';
+    x.fillText(r.correct?'○':'×',colX[3]+cols[3]/2,cy);
+    x.font='32px -apple-system,"Hiragino Sans",sans-serif';
+    x.fillStyle='#111827';
+    if(!isKanto(r)) x.fillText(r.sheetPts,colX[4]+cols[4]/2,cy);
+    x.fillText(r.mark.length?r.mark.join('・'):'—',colX[5]+cols[5]/2,cy);
+    x.fillText(r.answerDisp,colX[6]+cols[6]/2,cy);
+    y+=rowH;
+    var run=runs.filter(function(rr){return i>=rr.start&&i<=rr.end;})[0];
+    var inKanto=run&&run.kanto&&run.end>run.start;
+    if(!inKanto||i===run.end){
+      x.strokeStyle='#9ca3af'; x.lineWidth=1.5;
+      x.beginPath(); x.moveTo(M,y); x.lineTo(M+TW,y); x.stroke();
+      breaks.push(y);
+    }
+  });
+  // 完答の配点（縦結合の中央）
+  runs.forEach(function(run){
+    if(!run.kanto) return;
+    var r=rows[run.start];
+    var topY=M+70+summaryH+headH+run.start*rowH;
+    var midY=topY+(run.end-run.start+1)*rowH/2;
+    x.fillStyle='#111827';
+    x.font='30px -apple-system,"Hiragino Sans",sans-serif';
+    x.fillText(r.sheetPts,colX[4]+cols[4]/2,midY);
+  });
+  y+=44;
+  if(comment){
+    x.textAlign='left';
+    x.font='700 32px -apple-system,"Hiragino Sans",sans-serif';
+    x.fillStyle='#111827';
+    x.fillText('コメント',M,y+22);
+    y+=56;
+    var boxH=commentLines.length*44+28;
+    x.strokeStyle='#9ca3af'; x.lineWidth=1.5;
+    x.strokeRect(M,y,TW,boxH);
+    x.font='30px -apple-system,"Hiragino Sans",sans-serif';
+    commentLines.forEach(function(line,i){
+      x.fillText(line,M+24,y+14+22+i*44);
+    });
+    y+=boxH+36;
+    breaks.push(y);
+  }
+  x.textAlign='left';
+  x.fillStyle='#6b7280'; x.font='24px -apple-system,"Hiragino Sans",sans-serif';
+  x.fillText('★＝目標点や志望校等を勘案した結果、現時点で正解しててほしかった問題',M,y+20);
+  return {canvas:c,breaks:breaks};
+}
+els.analysisJpgBtn.addEventListener('click',function(){
+  var sheet=drawAnalysisSheet();
+  canvasBlob(sheet.canvas,'image/jpeg',0.92).then(function(blob){
+    return shareOrDownload([{blob:blob,name:'分析シート.jpg'}]);
+  }).catch(function(){ showNotice('画像の作成に失敗しました。',true); });
+});
+els.analysisPdfBtn.addEventListener('click',function(){
+  if(!window.jspdf||!window.jspdf.jsPDF){
+    showNotice('PDF作成ライブラリを読み込めませんでした。インターネット接続を確認してください。',true);
+    return;
+  }
+  var sheet=drawAnalysisSheet(), c=sheet.canvas;
+  var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+  var pageW=190, pageH=277; // 余白10mm
+  var pxPerMm=c.width/pageW;
+  var maxPagePx=pageH*pxPerMm;
+  var starts=[0], pos=0;
+  while(c.height-pos>maxPagePx){
+    var limit=pos+maxPagePx, next=pos;
+    sheet.breaks.forEach(function(b){ if(b>pos&&b<=limit) next=Math.max(next,b); });
+    if(next===pos) next=Math.floor(limit);
+    starts.push(next); pos=next;
+  }
+  starts.forEach(function(startY,i){
+    var endY=(i+1<starts.length)?starts[i+1]:c.height;
+    var slice=document.createElement('canvas');
+    slice.width=c.width; slice.height=endY-startY;
+    var sx=slice.getContext('2d');
+    sx.fillStyle='#fff'; sx.fillRect(0,0,slice.width,slice.height);
+    sx.drawImage(c,0,startY,c.width,endY-startY,0,0,c.width,endY-startY);
+    if(i>0) pdf.addPage();
+    pdf.addImage(slice.toDataURL('image/jpeg',0.92),'JPEG',10,10,pageW,(endY-startY)/pxPerMm);
+  });
+  var blob=pdf.output('blob');
+  shareOrDownload([{blob:blob,name:'分析シート.pdf'}]);
 });
 
 /* ---------- ポインタ操作（タップ補正・ドラッグ・ピンチ） ---------- */
@@ -1510,6 +1727,11 @@ function makeFace(canvas,name){
   return face;
 }
 function setFace(fi,face){
+  if(faces[fi]){ // 答案の差し替え＝新しい答案として★とコメントをリセット
+    starSet={};
+    if(els.analysisComment) els.analysisComment.value='';
+    if(els.analysisChoices) els.analysisChoices.hidden=true;
+  }
   faces[fi]=face;
 }
 function afterLoad(fi){
